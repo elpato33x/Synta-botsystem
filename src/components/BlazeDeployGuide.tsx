@@ -384,6 +384,83 @@ export const BlazeDeployGuide: React.FC<BlazeDeployGuideProps> = ({
           </table>
         </div>
       </section>
+
+      {/* Troubleshooting ERESOLVE on BlazeHosting */}
+      <section className="rounded-xl border border-[#242B35] bg-[#12161C] p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h3 className="font-display text-base font-semibold text-white">
+              Erro ERESOLVE (esbuild / vite) na BlazeHosting
+            </h3>
+            <p className="mt-1 text-xs text-[#94A3B8] max-w-3xl leading-relaxed">
+              Esse conflito acontece se você enviar para a BlazeHosting o <code className="text-[#CBD5E1]">package.json</code> da interface web (que contém <code className="text-[#CBD5E1]">vite</code>, <code className="text-[#CBD5E1]">esbuild</code> e <code className="text-[#CBD5E1]">@tailwindcss/vite</code>). O bot do Discord não usa Vite nem Tailwind: use apenas o bundle do botão <strong className="text-white">Baixar Projeto (.zip)</strong> ou substitua o <code className="text-[#CBD5E1]">package.json</code> na aba Arquivos pelo modelo abaixo.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              copyText(
+                'bot-pkg',
+                `{
+  "name": "syntax-studio-ticket-bot",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "discord.js": "^14.18.0",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}`
+              )
+            }
+            className="flex items-center gap-1.5 rounded-lg bg-[#59FF4D] px-3.5 py-2 text-xs font-semibold text-[#0A1A09] hover:bg-[#49E03E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {copiedKey === 'bot-pkg' ? (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                <span>package.json Copiado</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                <span>Copiar package.json do Bot</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        <pre className="overflow-x-auto rounded-lg border border-[#242B35] bg-[#0B0E11] p-4 font-mono text-xs text-[#E6EDF3]">
+{`{
+  "name": "syntax-studio-ticket-bot",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "engines": { "node": ">=18.18.0" },
+  "scripts": { "start": "tsx src/index.ts" },
+  "dependencies": {
+    "discord.js": "^14.18.0",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}`}
+        </pre>
+      </section>
     </div>
   );
 };

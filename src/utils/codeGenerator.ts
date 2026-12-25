@@ -397,6 +397,9 @@ SEND_PANEL="0"
   "description": "Bot de atendimento via tickets Discord da ${config.brandName}",
   "type": "module",
   "main": "src/index.ts",
+  "engines": {
+    "node": ">=18.18.0"
+  },
   "scripts": {
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",

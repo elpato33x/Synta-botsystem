@@ -42,23 +42,29 @@ export interface SimulatedMessage {
   content?: string;
   embed?: {
     color: string;
+    authorLabel?: string;
     title: string;
     description: string;
+    fields?: { name: string; value: string; inline?: boolean }[];
+    showBanner?: boolean;
     footer: string;
     showThumbnail?: boolean;
-    showCloseButton?: boolean;
   };
   attachmentName?: string;
 }
 
 export interface SimulatedChannel {
   id: string;
+  ticketNumber: string;
   name: string;
   optionValue: string;
   optionLabel: string;
   optionEmoji: string;
   openedBy: string;
+  openedByUsername: string;
   openedAt: string;
+  openedDateLabel: string;
+  claimedBy: string | null;
   closingIn: number | null;
   messages: SimulatedMessage[];
 }

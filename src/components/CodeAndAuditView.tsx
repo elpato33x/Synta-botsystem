@@ -40,12 +40,12 @@ const AUDIT_ITEMS: AuditRuleItem[] = [
   },
   {
     key: 'staffOrOwnerCloseCheck',
-    title: 'Validação de permissão ao clicar em Fechar Ticket',
+    title: 'Botões ocultos para membros e controle exclusivo da Staff (/staff)',
     severity: 'Correção Recomendada',
     issue:
-      'Sem checagem de cargo/autor, qualquer membro com acesso eventual ao canal poderia disparar a exclusão em 5 segundos.',
+      'Exibir botões na mensagem pública do ticket permite que membros visualizem ações administrativas ou tentem fechar o próprio atendimento.',
     solution:
-      'Registra owner:<userId> no topic do canal e permite fechamento somente ao autor do ticket, STAFF_ROLE_ID ou quem possua ManageChannels.',
+      'A embed pública do ticket é enviada sem nenhum botão. A equipe gerencia via comando /staff (ephemeral) ou pelo canal privado de logs, bloqueando membros em todos os botões.',
   },
   {
     key: 'generateTranscript',

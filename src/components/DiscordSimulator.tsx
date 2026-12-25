@@ -82,6 +82,21 @@ function nowTimeLabel(): string {
   return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 }
 
+function formatFullOpenedDate(): string {
+  const d = new Date();
+  const datePart = d.toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+  const timePart = d.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${datePart} ${timePart}`;
+}
+
 export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
   config,
   options,
@@ -95,6 +110,8 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
     targetChannelId?: string;
     tone: 'success' | 'warning' | 'error';
   } | null>(null);
+  const [staffPanelNotice, setStaffPanelNotice] = useState<string | null>(null);
+  const [ticketCounter, setTicketCounter] = useState(0);
   const [tickets, setTickets] = useState<SimulatedChannel[]>([]);
   const [transcriptLogs, setTranscriptLogs] = useState<
     { id: string; channelName: string; closedBy: string; timestamp: string; lines: string[] }[]
@@ -119,6 +136,10 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
   useEffect(() => {
     setBannerError(false);
   }, [activeBannerSrc]);
+
+  useEffect(() => {
+    setStaffPanelNotice(null);
+  }, [activeView, persona]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -182,6 +203,12 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
       return;
     }
 
+    const nextSeq = ticketCounter + 1;
+    setTicketCounter(nextSeq);
+    const ticketNumber = String(nextSeq).padStart(4, '0');
+    const openedTime = nowTimeLabel();
+    const openedFull = formatFullOpenedDate();
+
     const checklistLines = config.welcomeChecklist
       .filter((item) => item.trim().length > 0)
       .map((item) => `• ${item.trim()}`)
@@ -190,27 +217,37 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
     const newId = `ticket-${Date.now()}`;
     const newChannel: SimulatedChannel = {
       id: newId,
+      ticketNumber,
       name: channelName,
       optionValue: opt.value,
       optionLabel: opt.label,
       optionEmoji: opt.emoji,
       openedBy: currentUser.id,
-      openedAt: nowTimeLabel(),
+      openedByUsername: currentUser.username,
+      openedAt: openedTime,
+      openedDateLabel: openedFull,
+      claimedBy: null,
       closingIn: null,
       messages: [
         {
           id: `msg-${Date.now()}`,
-          authorName: `${config.brandName} Bot`,
+          authorName: config.brandName,
           authorRole: 'bot',
-          timestamp: `Hoje às ${nowTimeLabel()}`,
-          content: `@${currentUser.username} | @${config.staffRoleName}`,
+          timestamp: `Hoje às ${openedTime}`,
+          content: `@${currentUser.username} @${config.staffRoleName}`,
           embed: {
             color: config.embedColor,
-            title: `${opt.emoji} ${opt.label.toUpperCase()}`,
-            description: `Olá @${currentUser.username}, seu atendimento foi aberto com sucesso.\n\n**Para agilizar, informe:**\n${checklistLines}\n\nNossa equipe (@${config.staffRoleName}) irá responder em breve.`,
-            footer: `${config.brandName} • Atendimento Privado`,
+            authorLabel: `${currentUser.username} • Solicitante`,
+            title: `${opt.emoji} Ticket #${ticketNumber} • ${opt.label}`,
+            description: `Olá @${currentUser.username}, atendimento de **${opt.label}**.\n${checklistLines}`,
+            fields: [
+              { name: 'Solicitante', value: `@${currentUser.username}`, inline: true },
+              { name: 'Setor', value: opt.label, inline: true },
+              { name: 'Abertura', value: openedFull, inline: true },
+            ],
             showThumbnail: Boolean(activeLogoSrc),
-            showCloseButton: true,
+            showBanner: Boolean(activeBannerSrc),
+            footer: `${config.brandName} • Central de Atendimento Oficial`,
           },
         },
       ],
@@ -245,52 +282,91 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
     setDraftMessage('');
   };
 
-  const handleCloseTicket = (channel: SimulatedChannel) => {
-    if (channel.closingIn !== null) return;
-
-    if (
-      hardening.staffOrOwnerCloseCheck &&
-      !currentUser.isStaff &&
-      channel.openedBy !== currentUser.id
-    ) {
-      const deniedMsg: SimulatedMessage = {
-        id: `msg-deny-${Date.now()}`,
-        authorName: `${config.brandName} Bot`,
-        authorRole: 'bot',
-        timestamp: `Apenas você vê isso • ${nowTimeLabel()}`,
-        content:
-          'Apenas o autor do ticket ou a equipe de atendimento pode encerrar este canal.',
-      };
-      setTickets((prev) =>
-        prev.map((ch) =>
-          ch.id === channel.id ? { ...ch, messages: [...ch.messages, deniedMsg] } : ch
-        )
-      );
+  const handleClaimTicket = (channel: SimulatedChannel) => {
+    if (!currentUser.isStaff || channel.closingIn !== null) return;
+    if (channel.claimedBy === currentUser.username) {
+      setStaffPanelNotice(`Você já assumiu #${channel.name}.`);
       return;
     }
 
-    if (hardening.generateTranscript) {
-      const lines = channel.messages.map(
-        (m) => `[${m.timestamp}] ${m.authorName}: ${m.content || m.embed?.title || ''}`
-      );
-      setTranscriptLogs((prev) => [
-        {
-          id: `log-${Date.now()}`,
-          channelName: channel.name,
-          closedBy: currentUser.username,
-          timestamp: nowTimeLabel(),
-          lines,
-        },
-        ...prev,
-      ]);
-    }
+    const claimMsg: SimulatedMessage = {
+      id: `msg-claim-${Date.now()}`,
+      authorName: config.brandName,
+      authorRole: 'bot',
+      timestamp: `Hoje às ${nowTimeLabel()}`,
+      content: `✅ Atendimento assumido por @${currentUser.username}.`,
+    };
+
+    setTickets((prev) =>
+      prev.map((ch) => {
+        if (ch.id !== channel.id) return ch;
+        const updatedMessages = ch.messages.map((m, idx) => {
+          if (idx !== 0 || !m.embed) return m;
+          const baseFields = (m.embed.fields || []).filter(
+            (f) => f.name !== 'Responsável'
+          );
+          return {
+            ...m,
+            embed: {
+              ...m.embed,
+              fields: [
+                ...baseFields,
+                { name: 'Responsável', value: `@${currentUser.username}`, inline: true },
+              ],
+            },
+          };
+        });
+        return {
+          ...ch,
+          claimedBy: currentUser.username,
+          messages: [...updatedMessages, claimMsg],
+        };
+      })
+    );
+    setStaffPanelNotice(`Você assumiu o ticket #${channel.name}.`);
+  };
+
+  const handleSaveTranscript = (channel: SimulatedChannel) => {
+    if (!currentUser.isStaff) return;
+    const lines = channel.messages.map(
+      (m) => `[${m.timestamp}] ${m.authorName}: ${m.content || m.embed?.title || ''}`
+    );
+    setTranscriptLogs((prev) => [
+      {
+        id: `log-${Date.now()}`,
+        channelName: channel.name,
+        closedBy: currentUser.username,
+        timestamp: nowTimeLabel(),
+        lines,
+      },
+      ...prev,
+    ]);
+    setStaffPanelNotice(`Transcrição de #${channel.name} salva em #logs-tickets.`);
+  };
+
+  const handleCloseTicket = (channel: SimulatedChannel) => {
+    if (channel.closingIn !== null || !currentUser.isStaff) return;
+
+    const lines = channel.messages.map(
+      (m) => `[${m.timestamp}] ${m.authorName}: ${m.content || m.embed?.title || ''}`
+    );
+    setTranscriptLogs((prev) => [
+      {
+        id: `log-${Date.now()}`,
+        channelName: channel.name,
+        closedBy: currentUser.username,
+        timestamp: nowTimeLabel(),
+        lines,
+      },
+      ...prev,
+    ]);
 
     const closingMsg: SimulatedMessage = {
       id: `msg-close-${Date.now()}`,
-      authorName: `${config.brandName} Bot`,
+      authorName: config.brandName,
       authorRole: 'bot',
       timestamp: `Hoje às ${nowTimeLabel()}`,
-      content: `🔒 Encerrando atendimento e excluindo este canal em ${config.closeCountdownSeconds} segundos...`,
+      content: `🔒 Atendimento encerrado por @${currentUser.username}. Este canal será excluído em ${config.closeCountdownSeconds} segundos...`,
     };
 
     setTickets((prev) =>
@@ -304,12 +380,17 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
           : ch
       )
     );
+    setStaffPanelNotice(
+      `Encerrando #${channel.name} em ${config.closeCountdownSeconds}s...`
+    );
   };
 
   const handleResetSimulator = () => {
     setTickets([]);
     setTranscriptLogs([]);
     setEphemeralNotice(null);
+    setStaffPanelNotice(null);
+    setTicketCounter(0);
     setActiveView('panel');
     setDropdownOpen(false);
   };
@@ -319,7 +400,7 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
       {/* Simulator Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#242B35] bg-[#12161C] px-5 py-3.5">
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs font-medium text-[#94A3B8]">Simular como:</span>
+          <span className="text-xs font-medium text-[#94A3B8]">Simular visão de:</span>
           <div className="flex items-center gap-1 rounded-lg bg-[#0B0E11] p-1 border border-[#242B35]">
             {(Object.keys(PERSONAS) as PersonaKey[]).map((key) => {
               const p = PERSONAS[key];
@@ -365,7 +446,7 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
       </div>
 
       {/* Authentic Discord Client Frame */}
-      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] overflow-hidden rounded-xl border border-[#242B35] bg-[#313338] min-h-[640px]">
+      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] overflow-hidden rounded-xl border border-[#242B35] bg-[#313338] min-h-[660px]">
         {/* Discord Channels Sidebar */}
         <aside className="flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#1E1F22] bg-[#2B2D31]">
           <div>
@@ -440,11 +521,11 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
               )}
             </div>
 
-            {/* Optional Transcript Logs Channel */}
-            {hardening.generateTranscript && (
+            {/* Staff-only Logs Channel */}
+            {currentUser.isStaff && (
               <div className="px-2 pt-5">
                 <div className="px-2 pb-1.5 text-[11px] font-semibold tracking-wide text-[#949BA4] uppercase">
-                  Auditoria
+                  Equipe (Privado)
                 </div>
                 <button
                   type="button"
@@ -517,25 +598,15 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
               </span>
               {currentTicket && (
                 <span className="hidden sm:inline text-xs text-[#949BA4] truncate">
-                  · {currentTicket.optionLabel}
+                  · Ticket #{currentTicket.ticketNumber} · {currentTicket.optionLabel}
                 </span>
               )}
             </div>
 
-            {currentTicket && (
-              <button
-                type="button"
-                onClick={() => handleCloseTicket(currentTicket)}
-                disabled={currentTicket.closingIn !== null}
-                className="flex items-center gap-1.5 rounded bg-[#DA373C] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#A12828] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                <span>
-                  {currentTicket.closingIn !== null
-                    ? `Excluindo em ${currentTicket.closingIn}s`
-                    : config.closeButtonLabel}
-                </span>
-              </button>
+            {currentTicket && !currentUser.isStaff && (
+              <span className="text-xs text-[#949BA4]">
+                Visão de membro: somente leitura da embed
+              </span>
             )}
           </div>
 
@@ -560,7 +631,6 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
                 </div>
 
                 <div className="flex-1 min-w-0 max-w-[540px]">
-                  {/* Bot Author Header */}
                   <div className="flex items-center gap-2 mb-1.5">
                     <span className="text-[15px] font-medium text-white">
                       {config.brandName}
@@ -571,13 +641,26 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
                     <span className="text-xs text-[#949BA4]">Hoje às 14:30</span>
                   </div>
 
-                  {/* Authentic Discord Embed */}
+                  {/* Public Ticket Panel Embed */}
                   <div
                     className="rounded bg-[#2B2D31] p-4 border-l-4"
                     style={{ borderLeftColor: config.embedColor }}
                   >
                     <div className="flex items-start justify-between gap-4">
                       <div className="min-w-0 flex-1">
+                        {activeLogoSrc && !logoError && (
+                          <div className="flex items-center gap-2 mb-2">
+                            <img
+                              src={activeLogoSrc}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="h-5 w-5 rounded-full object-cover"
+                            />
+                            <span className="text-xs font-semibold text-white">
+                              {config.brandName} • Central de Atendimento
+                            </span>
+                          </div>
+                        )}
                         <h3 className="text-[15px] font-bold text-white mb-2">
                           {config.panelTitle}
                         </h3>
@@ -605,7 +688,6 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
                       )}
                     </div>
 
-                    {/* Embed Banner Image */}
                     {activeBannerSrc && (
                       <div className="mt-3.5 overflow-hidden rounded-md border border-white/5 bg-[#181A1F]">
                         {!bannerError ? (
@@ -673,7 +755,6 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
                     )}
                   </div>
 
-                  {/* Ephemeral Reply Simulation */}
                   {ephemeralNotice && (
                     <div className="mt-3 rounded bg-[#36393F] border border-[#4E5058]/50 px-3.5 py-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -718,7 +799,7 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
                       Nenhuma transcrição registrada ainda.
                     </p>
                     <p className="mt-1 text-xs text-[#949BA4]">
-                      Abra um ticket, envie mensagens e clique em "{config.closeButtonLabel}" para gerar o arquivo .txt aqui.
+                      Mude para a visão de Equipe, abra um ticket e clique em "Salvar Transcrição" ou "Fechar Ticket".
                     </p>
                   </div>
                 ) : (
@@ -732,7 +813,7 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
                           Transcrição de #{log.channelName}
                         </span>
                         <span className="text-xs text-[#949BA4] font-mono tabular-nums">
-                          Encerrado por @{log.closedBy} · {log.timestamp}
+                          Salvo por @{log.closedBy} · {log.timestamp}
                         </span>
                       </div>
                       <pre className="overflow-x-auto rounded bg-[#1E1F22] p-3 text-xs font-mono text-[#B5BAC1]">
@@ -769,7 +850,7 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
                       )}
                     </div>
 
-                    <div className="flex-1 min-w-0 max-w-[540px]">
+                    <div className="flex-1 min-w-0 max-w-[560px]">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-[15px] font-medium text-white">
                           {msg.authorName}
@@ -795,51 +876,139 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
 
                       {msg.embed && (
                         <div className="mt-2">
+                          {/* Reference-Style Discord Embed (NO public buttons below it!) */}
                           <div
                             className="rounded bg-[#2B2D31] p-4 border-l-4"
                             style={{ borderLeftColor: msg.embed.color }}
                           >
                             <div className="flex items-start justify-between gap-4">
                               <div className="min-w-0 flex-1">
-                                <h4 className="text-sm font-bold text-white mb-2">
+                                {msg.embed.authorLabel && (
+                                  <div className="flex items-center gap-2 mb-2">
+                                    {activeLogoSrc && !logoError && (
+                                      <img
+                                        src={activeLogoSrc}
+                                        alt=""
+                                        referrerPolicy="no-referrer"
+                                        className="h-5 w-5 rounded-full object-cover"
+                                      />
+                                    )}
+                                    <span className="text-xs font-semibold text-white">
+                                      {msg.embed.authorLabel}
+                                    </span>
+                                  </div>
+                                )}
+
+                                <h4 className="text-[15px] font-bold text-white mb-2">
                                   {msg.embed.title}
                                 </h4>
+
                                 <div className="text-[13.5px] leading-relaxed text-[#DBDEE1]">
                                   {renderFormattedText(msg.embed.description)}
                                 </div>
+
+                                {msg.embed.fields && msg.embed.fields.length > 0 && (
+                                  <div className="mt-3.5 grid grid-cols-3 gap-3">
+                                    {msg.embed.fields.map((field, fIdx) => (
+                                      <div key={fIdx} className="min-w-0">
+                                        <div className="text-xs font-semibold text-white">
+                                          {field.name}
+                                        </div>
+                                        <div className="mt-0.5 text-xs text-[#DBDEE1] break-words">
+                                          {field.value}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
+
                               {msg.embed.showThumbnail && activeLogoSrc && !logoError && (
                                 <img
                                   src={activeLogoSrc}
                                   alt="Logo"
                                   referrerPolicy="no-referrer"
-                                  className="h-14 w-14 shrink-0 rounded-lg object-cover border border-white/10"
+                                  className="h-16 w-16 shrink-0 rounded-lg object-cover border border-white/10"
                                 />
                               )}
                             </div>
+
+                            {msg.embed.showBanner && activeBannerSrc && (
+                              <div className="mt-3.5 overflow-hidden rounded-md border border-white/5 bg-[#181A1F]">
+                                {!bannerError ? (
+                                  <img
+                                    src={activeBannerSrc}
+                                    alt="Banner do Ticket"
+                                    referrerPolicy="no-referrer"
+                                    onError={() => setBannerError(true)}
+                                    className="w-full aspect-video object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex aspect-video w-full items-center justify-center bg-[#14171D] text-xs text-[#949BA4]">
+                                    BANNER DO TICKET
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
                             <div className="mt-3 text-[11px] text-[#949BA4]">
                               {msg.embed.footer} · Hoje às {currentTicket.openedAt}
                             </div>
                           </div>
-
-                          {msg.embed.showCloseButton && (
-                            <div className="mt-2.5">
-                              <button
-                                type="button"
-                                onClick={() => handleCloseTicket(currentTicket)}
-                                disabled={currentTicket.closingIn !== null}
-                                className="inline-flex items-center gap-2 rounded bg-[#DA373C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#A12828] disabled:opacity-60 transition-colors cursor-pointer"
-                              >
-                                <Lock className="h-3.5 w-3.5" />
-                                <span>{config.closeButtonLabel}</span>
-                              </button>
-                            </div>
-                          )}
                         </div>
                       )}
                     </div>
                   </div>
                 ))}
+
+                {/* Ephemeral Staff-Only Control Panel (NEVER rendered for members!) */}
+                {currentUser.isStaff && (
+                  <div className="rounded-lg border border-[#5865F2]/40 bg-[#2B2D31] p-3.5 max-w-[560px]">
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <span className="text-xs font-medium text-[#DBDEE1]">
+                        Painel privado da equipe (<code className="text-[#59FF4D]">/staff</code>)
+                      </span>
+                      <span className="text-[11px] text-[#949BA4]">
+                        Invisível para membros
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleClaimTicket(currentTicket)}
+                        disabled={currentTicket.closingIn !== null}
+                        className="rounded bg-[#5865F2] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#4752C4] disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        Assumir Ticket
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSaveTranscript(currentTicket)}
+                        disabled={currentTicket.closingIn !== null}
+                        className="rounded bg-[#4E5058] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#6D6F78] disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        Salvar Transcrição
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleCloseTicket(currentTicket)}
+                        disabled={currentTicket.closingIn !== null}
+                        className="rounded bg-[#DA373C] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#A12828] disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        {currentTicket.closingIn !== null
+                          ? `Excluindo em ${currentTicket.closingIn}s`
+                          : config.closeButtonLabel}
+                      </button>
+                    </div>
+
+                    {staffPanelNotice && (
+                      <p className="mt-2.5 text-xs text-[#59FF4D]">{staffPanelNotice}</p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -873,7 +1042,7 @@ export const DiscordSimulator: React.FC<DiscordSimulatorProps> = ({
               <div className="rounded-lg bg-[#2B2D31] px-4 py-2.5 text-xs text-[#949BA4]">
                 {activeView === 'panel'
                   ? 'Canal somente leitura para membros. Use o menu acima para abrir um ticket de teste.'
-                  : 'Canal de registros automáticos do bot.'}
+                  : 'Canal privado da equipe para transcrições e controles.'}
               </div>
             )}
           </div>

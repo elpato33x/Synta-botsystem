@@ -174,6 +174,7 @@ async function generateTranscriptAttachment(channel: TextChannel) {
 
 client.once('clientReady', async () => {
   console.log(`[SYNTAX BOT] Online como ${client.user?.tag}`);
+  console.log('[SYNTAX BOT] Modo ativo: embed limpa sem botões para membros (controle via /staff).');
 
   // Registra comando /staff (visível apenas para Equipe / Administradores)
   if (client.application) {

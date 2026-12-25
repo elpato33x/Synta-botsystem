@@ -299,10 +299,10 @@ export const BlazeDeployGuide: React.FC<BlazeDeployGuideProps> = ({
           <ol className="space-y-4 text-sm text-[#CBD5E1]">
             <li className="space-y-1">
               <div className="font-display font-semibold text-white">
-                01. Envie o bundle ZIP extraído
+                01. Envie o bundle ZIP ou conecte o repositório GitHub
               </div>
               <p className="text-xs text-[#94A3B8] leading-relaxed">
-                Clique em <strong className="text-white">Baixar Projeto (.zip)</strong> no topo desta página, extraia os arquivos e faça upload na aba <em>Files</em> da BlazeHosting (ou conecte via SFTP / Git).
+                Se conectar este repositório via GitHub na BlazeHosting, defina a variável <code className="text-[#59FF4D]">MAIN_FILE</code> como <code className="text-[#CBD5E1]">bot.ts</code> (o projeto já inclui <code className="text-[#CBD5E1]">.npmrc</code> com <code className="text-[#CBD5E1]">legacy-peer-deps=true</code> para evitar erros ERESOLVE). Ou clique em <strong className="text-white">Baixar Projeto (.zip)</strong> para subir apenas os arquivos do bot.
               </p>
             </li>
 

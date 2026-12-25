@@ -1,0 +1,6 @@
+{
+  "name": "Syntax Studio — Ticket Bot Studio",
+  "description": "Simulador interativo, editor de painel, auditoria de código e gerador de bundle para o bot de tickets Discord da Syntax Studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

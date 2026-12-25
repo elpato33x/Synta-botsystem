@@ -403,7 +403,8 @@ SEND_PANEL="0"
   "scripts": {
     "start": "tsx src/index.ts",
     "dev": "tsx watch src/index.ts",
-    "build": "tsc --noEmit"
+    "build": "echo \"Bot ready for tsx\"",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "discord.js": "^14.18.0",
